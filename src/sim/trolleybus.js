@@ -157,7 +157,8 @@ export async function createTrolleybus() {
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x171a1e, roughness: 0.68 });
   const steeringHub = new THREE.Group();
   steeringHub.position.set(0.62, 1.78, 4.82);
-  steeringHub.rotation.x = -1.02; // наклон рулевой колонки
+  // Наклон руля: верх отклонён к водителю, иначе из кабины он виден почти с ребра
+  steeringHub.rotation.x = 1.02;
   group.add(steeringHub);
   const steering = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 8, 24), wheelMat);
   steeringHub.add(steering);
@@ -167,11 +168,13 @@ export async function createTrolleybus() {
     spoke.rotation.z = a;
     steeringHub.add(spoke);
   }
-  const steeringMark = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), new THREE.MeshStandardMaterial({ color: 0xffcf40, roughness: 0.5 }));
-  steeringMark.position.set(0.19, 0, 0);
+  // Жёлтая метка на «12 часов»: видно, насколько повёрнут руль (и снаружи, и из кабины)
+  const steeringMark = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 0.022), new THREE.MeshStandardMaterial({ color: 0xffcf40, roughness: 0.5 }));
+  steeringMark.position.set(0, 0.196, 0);
   steeringHub.add(steeringMark);
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.42, 10), wheelMat);
-  column.position.set(0.62, 1.60, 5.04); column.rotation.x = -1.0; group.add(column);
+  // Колонка идёт от панели вверх-назад к рулю
+  column.position.set(0.62, 1.615, 4.985); column.rotation.x = -Math.PI / 4; column.scale.y = 1.12; group.add(column);
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.78, 0.58), dashMat);
   seat.position.set(0.62, 1.1, 3.65); group.add(seat);
 
@@ -237,7 +240,9 @@ export async function createTrolleybus() {
     // wheelSpin: metres travelled; steer: front wheel angle in radians.
     // steer — фактический угол колёс (рад), как в Drive.steer; руль в кабине повёрнут сильнее
     update(wheelSpin, steer) {
-      steeringHub.rotation.z = -steer * STEER_RATIO;
+      // Камера смотрит на руль сзади (со стороны водителя), поэтому «по часовой стрелке» на
+      // экране — это положительный поворот вокруг локальной оси z. Вправо руль → по часовой.
+      steeringHub.rotation.z = steer * STEER_RATIO;
       spin -= wheelSpin / BUS.wheelR;
       spinQ.setFromAxisAngle(axisX, spin);
       steerQ.setFromAxisAngle(up, -steer);

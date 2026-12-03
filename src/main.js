@@ -167,7 +167,7 @@ async function main() {
     } catch (e) { /* sound is optional */ }
   }
   const cabView = params.get('view') === 'cab';
-  const cam = { mode: { chase: 0, cab: 1, drone: 2 }[params.get('view') || 'chase'] ?? 0, yaw: cabView ? 0 : 0.5, pitch: cabView ? 0.07 : 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false };
+  const cam = { mode: { chase: 0, cab: 1, drone: 2 }[params.get('view') || 'chase'] ?? 0, yaw: cabView ? 0 : 0.5, pitch: cabView ? 0.03 : 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false };
   // Сенсорное управление (виртуальный руль + педали); на десктопе оно не мешает, но скрыто.
   const touchUI = createTouchControls(document.body, {
     // любое касание руля или педалей выключает автопилот: иначе ввод ничего не меняет
@@ -196,8 +196,10 @@ async function main() {
     const fx = Math.cos(p.yaw), fz = Math.sin(p.yaw), lx = Math.sin(p.yaw), lz = -Math.cos(p.yaw);
     if (cam.mode === 1) {
       // Driver's eye point, inside the front cabin (the local +z axis points forward).
-      tpos.set(p.x + fx * 4.15 + lx * 0.25, 2.12, p.z + fz * 4.15 + lz * 0.25);
-      const a = p.yaw + cam.yaw, e = -cam.pitch * 0.6;
+      // Взгляд чуть вниз: в кадр должен попадать руль, иначе непонятно, куда он поворачивается.
+      // взгляд из кресла водителя (сиденье смещено на +0.62 по локальной оси x), руль по центру кадра
+      tpos.set(p.x + fx * 4.15 + lx * 0.62, 2.12, p.z + fz * 4.15 + lz * 0.62);
+      const a = p.yaw + cam.yaw, e = -(0.28 - cam.pitch * 0.6);
       tlook.set(tpos.x + Math.cos(a) * Math.cos(e) * 10, tpos.y + Math.sin(e) * 10, tpos.z + Math.sin(a) * Math.cos(e) * 10);
       focus.set(p.x + fx * 22, 0, p.z + fz * 22);
       cam.pos.copy(tpos); cam.look.copy(tlook);

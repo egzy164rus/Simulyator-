@@ -7,7 +7,8 @@
 // В CI не входит в npm run validate — там только проверки без браузера.
 import { chromium } from 'playwright';
 
-const url = process.argv[2] || 'http://localhost:4173/?q=low&notex=1';
+const base = process.argv[2] || 'http://localhost:4173/';
+const url = base.includes('?') ? base : base + '?q=low&notex=1';
 const fail = [];
 const ok = (m) => console.log('✓ ' + m);
 
@@ -15,7 +16,7 @@ const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] })
 const context = await browser.newContext({ viewport: { width: 900, height: 520 }, hasTouch: true, isMobile: true });
 const page = await context.newPage();
 page.on('pageerror', (e) => fail.push('ошибка страницы: ' + String(e).slice(0, 160)));
-await page.goto(url, { waitUntil: 'load' });
+await page.goto(url, { waitUntil: 'domcontentloaded' });
 await page.waitForFunction(() => window.__ready === true || window.__error, null, { timeout: 180000 });
 if (await page.evaluate(() => window.__error)) {
   console.error('сцена не собралась:', await page.evaluate(() => String(window.__error).slice(0, 200)));
@@ -104,6 +105,58 @@ await page.mouse.move(gas.x + gas.width / 2, gas.y + gas.height / 2);
 await page.waitForTimeout(100);
 await page.mouse.up();
 
-await browser.close();
+
+// Руль в кабине: он должен быть в кадре и поворачиваться вправо вместе с движением.
+// Переключаем ту же страницу в вид из кабины и сравниваем положение жёлтой метки на ободе.
+await page.evaluate(() => {
+  const app = window.__app;
+  app.drive.auto = false;
+  app.cam.mode = 1;      // вид из кабины
+  app.cam.yaw = 0;
+  app.cam.pitch = 0;
+  app.cam.init = false;
+});
+await page.waitForTimeout(1500);
+const boxCab = await page.locator('#touch .wheel').boundingBox();
+const cxCab = boxCab.x + boxCab.width / 2, cyCab = boxCab.y + boxCab.height / 2;
+const dragTo = async (dx) => {
+  await page.mouse.move(cxCab, cyCab);
+  await page.mouse.down();
+  await page.mouse.move(cxCab + dx, cyCab, { steps: 10 });
+  await page.waitForTimeout(900);
+};
+const markX = async () => {
+  const shot = await page.screenshot({ clip: { x: 240, y: 190, width: 380, height: 200 } });
+  return page.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+    const c = new OffscreenCanvas(bmp.width, bmp.height);
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
+    let sx = 0, sy = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], gg = d[i + 1], b = d[i + 2];
+      if (r > 170 && gg > 125 && b < 135 && r - b > 70) { const p = i / 4; sx += p % bmp.width; sy += Math.floor(p / bmp.width); n++; }
+    }
+    return n ? { x: sx / n, y: sy / n, n } : null;
+  }, shot.toString('base64'));
+};
+// метка на «12 часов»: небольшой поворот вправо уводит её вправо
+await dragTo(35);
+const rightMark = await markX();
+await page.mouse.up();
+await page.waitForTimeout(1200);
+await dragTo(-35);
+const leftMark = await markX();
+await page.mouse.up();
+if (!rightMark || !leftMark || rightMark.n < 15 || leftMark.n < 15) {
+  fail.push('руль в кабине не виден в кадре (жёлтая метка не найдена)');
+} else {
+  const dx = rightMark.x - leftMark.x;
+  if (dx < 15) fail.push(`руль в кабине поворачивается не вправо (метка сместилась на ${dx.toFixed(1)} px)`);
+  else ok(`руль в кабине виден и вращается вправо: метка смещается на ${dx.toFixed(1)} px`);
+}
 if (fail.length) { console.error('✗ ' + fail.join('; ')); process.exitCode = 1; }
 else console.log('\n✓ сенсорное управление работает, направление не зеркальное');
+// рендерится через SwiftShader, явно закрываем браузер, иначе процесс висит
+await browser.close();
