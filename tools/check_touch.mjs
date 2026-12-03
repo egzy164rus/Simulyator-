@@ -3,6 +3,8 @@
 //  - угол виртуального руля совпадает с рулём в кабине и с углом колёс;
 //  - педали меняют скорость, касание выключает автопилот.
 // node tools/check_touch.mjs [url]
+// Требует запущенный сервер (см. npm run build + npx vite preview / npx vite для dev-preview).
+// В CI не входит в npm run validate — там только проверки без браузера.
 import { chromium } from 'playwright';
 
 const url = process.argv[2] || 'http://localhost:4173/?q=low&notex=1';

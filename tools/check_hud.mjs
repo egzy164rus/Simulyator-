@@ -1,6 +1,8 @@
 // Проверка вёрстки HUD на телефонных и десктопных размерах: панели не перекрываются,
 // подсказка клавиш скрыта на низких экранах, кнопки газа/тормоза появляются.
 // node tools/check_hud.mjs [url]
+// Требует запущенный сервер (см. npm run build + npx vite preview / npx vite для dev-preview).
+// В CI не входит в npm run validate — там только проверки без браузера.
 import { chromium } from 'playwright';
 
 const url = process.argv[2] || 'http://localhost:5174/dev/hud-preview.html';
