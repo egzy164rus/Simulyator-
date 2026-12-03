@@ -8,7 +8,8 @@ import { V, distToPolyline } from '../src/core/math2d.js';
 const outPng = process.argv[2] || '';
 const city = buildCity();
 const buildings = plan(city, rng(20240607));
-const edges = city.edges;
+// включая петли депо и разворотные кольца: они тоже проезжая часть
+const edges = city.edges.filter((e) => e.kind === 'road' || e.kind === 'loop');
 
 // сетка дорог 120 м, как в планировщике
 const CELL = 120, grid = new Map();
@@ -38,8 +39,10 @@ function sidewalkGap(p) {
   return m;
 }
 
+// Дома не должны стоять вплотную к тротуару: визуально это читается как «дом на дороге».
+const TIGHT = 2.0;
 let minAsphalt = Infinity, minSidewalk = Infinity;
-const onAsphalt = [], onSidewalk = [];
+const onAsphalt = [], onSidewalk = [], tight = [];
 for (const b of buildings) {
   let worstA = Infinity, worstS = Infinity;
   const nx = Math.max(2, Math.ceil(b.W / 1.5)), nz = Math.max(2, Math.ceil(b.D / 1.5));
@@ -53,6 +56,7 @@ for (const b of buildings) {
   }
   minAsphalt = Math.min(minAsphalt, worstA);
   minSidewalk = Math.min(minSidewalk, worstS);
+  if (worstS >= 0 && worstS < TIGHT) tight.push({ C: b.C.map((v) => +v.toFixed(0)), gap: +worstS.toFixed(2), street: b.edge?.street?.name, infill: !!b.infill });
   if (worstA < 0) onAsphalt.push({ C: b.C.map((v) => +v.toFixed(1)), W: b.W, D: b.D, gap: +worstA.toFixed(2), street: b.edge?.street?.name });
   else if (worstS < 0) onSidewalk.push({ C: b.C.map((v) => +v.toFixed(1)), W: b.W, D: b.D, gap: +worstS.toFixed(2), street: b.edge?.street?.name });
 }
@@ -61,6 +65,8 @@ console.log('минимальный зазор до асфальта:', +minAsph
 console.log('минимальный зазор до края тротуара:', +minSidewalk.toFixed(2), 'м');
 console.log('домов, заходящих на проезжую часть:', onAsphalt.length);
 console.log('домов, заходящих на тротуар:', onSidewalk.length);
+console.log('домов ближе 2 м к краю тротуара:', tight.length);
+if (tight.length) console.log('ближе всех:', JSON.stringify(tight.sort((a, b) => a.gap - b.gap).slice(0, 5)));
 if (onAsphalt.length) console.log('примеры:', JSON.stringify(onAsphalt.slice(0, 8)));
 if (onSidewalk.length) console.log('примеры тротуар:', JSON.stringify(onSidewalk.slice(0, 8)));
 
@@ -90,6 +96,11 @@ for (const b of buildings) {
   bgrid.get(k).push(b);
 }
 console.log('пересечений домов (в пределах одной ячейки):', overlap.length);
+const severe = tight.filter((t) => t.gap < 1.0);
+if (onAsphalt.length || severe.length || minAsphalt < 2) {
+  console.error('✗ застройка стоит слишком близко к проезжей части');
+  process.exitCode = 1;
+}
 if (overlap.length) console.log('примеры:', JSON.stringify(overlap.slice(0, 5)));
 
 if (outPng) {

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Превью HUD</title>
+<style>
+  :root { --panel: rgba(16, 22, 30, 0.82); --line: rgba(255, 255, 255, 0.14); --text: #e9eef4; --dim: #9fb0c0; --accent: #ffcf40; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; color: var(--text);
+    font: 14px/1.35 "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sans-serif; user-select: none; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; background: linear-gradient(180deg, #223449, #3b4b58 55%, #4a5257); }
+  #ui { position: fixed; inset: 0; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="ui"></div>
+<script type="module">
+// Проверка вёрстки HUD на телефонных размерах без загрузки города.
+import { createHud } from '/src/ui/hud.js';
+const hud = createHud(document.getElementById('ui'), () => {});
+// createHud заменяет содержимое корня и назначает id="hud"; дальше ищем корень заново.
+const root = document.getElementById('hud');
+hud.set({
+  routeN: 1, routeName: 'Западная — Южная',
+  sub: 'Пройдено 128 из 9067 м',
+  stop: 'Следующая: Проспект Мира — 578 м',
+  kmh: 22, mode: 'АВТОПИЛОТ', progress: 0.35,
+  map: {
+    routeN: 1, color: '#ffcf40',
+    pts: [[0, 0], [0, 400], [300, 400], [300, 900], [700, 900], [700, 300]],
+    stops: [[0, 120], [0, 300], [300, 420], [300, 700], [700, 820]],
+    roads: [[[0, -100], [0, 1200]], [[300, -100], [300, 1200]], [[-100, 400], [900, 400]], [[-100, 900], [900, 900]]],
+    bus: [0, 128, 0],
+  },
+});
+const info = root.querySelector('.touch');
+window.__hudInfo = () => ({
+  view: [window.innerWidth, window.innerHeight],
+  touchVisible: info ? getComputedStyle(info).display : 'none',
+  helpVisible: getComputedStyle(document.querySelector('#hud .help')).display,
+  mapVisible: getComputedStyle(document.querySelector('#hud .route .map')).display,
+  routeBox: document.querySelector('#hud .route').getBoundingClientRect().toJSON(),
+  speedBox: document.querySelector('#hud .speed').getBoundingClientRect().toJSON(),
+});
+window.__ready = true;
+</script>
+</body>
+</html>

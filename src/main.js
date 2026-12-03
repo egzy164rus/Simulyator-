@@ -35,7 +35,11 @@ async function main() {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   const pixelRatio = Math.min(window.devicePixelRatio || 1, quality.pixelRatio);
   renderer.setPixelRatio(pixelRatio);
-  renderer.setSize(window.innerWidth, window.innerHeight, false);
+  // canvas is fixed inset:0, so its client box is the real visible area (window.innerHeight is the
+  // layout viewport on mobile browsers and can differ while the URL bar is shown).
+  const viewW = () => canvas.clientWidth || window.innerWidth;
+  const viewH = () => canvas.clientHeight || window.innerHeight;
+  renderer.setSize(viewW(), viewH(), false);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.8;
@@ -44,7 +48,18 @@ async function main() {
   setMaxAnisotropy(Math.min(quality.aniso, renderer.capabilities.getMaxAnisotropy()));
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.3, 14000);
+  // three.js computes the vertical FOV from the aspect: a fixed vertical angle makes a phone in
+  // landscape wildly wide. Keep a constant horizontal coverage instead (86° horizontal, vertical
+  // clamped to 62°).
+  const H_FOV = THREE.MathUtils.degToRad(86);
+  const camera = new THREE.PerspectiveCamera(55, viewW() / Math.max(1, viewH()), 0.3, 14000);
+  const fitFov = () => {
+    const a = camera.aspect || 1;
+    const v = 2 * Math.atan(Math.tan(H_FOV / 2) / Math.max(0.35, a));
+    camera.fov = Math.min(62, Math.max(30, THREE.MathUtils.radToDeg(v)));
+    camera.updateProjectionMatrix();
+  };
+  fitFov();
 
   // ---- city data (pure 2D, also runs in Node) ----
   setStatus('Строим схему города…');
@@ -243,11 +258,15 @@ async function main() {
     renderer.render(scene, camera);
   }
   function resize() {
-    renderer.setSize(window.innerWidth, window.innerHeight, false);
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
+    renderer.setSize(viewW(), viewH(), false);
+    camera.aspect = viewW() / Math.max(1, viewH());
+    fitFov();
   }
   window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 120));
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', resize);
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(canvas);
+  resize();
 
   const app = {
     renderer, scene, camera, quality, city, routes, stops, wires, M, sky, focus, buildings, drive, bus, cam, overhead, signals, signalHeads, stopProps, lamps: lampProps, trees, traffic,

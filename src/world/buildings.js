@@ -233,6 +233,12 @@ function zoneAt(p) {
   return r < ZONES.centerRadius ? 'center' : r < ZONES.midRadius ? 'mid' : 'out';
 }
 
+// Houses are kept back from the kerb: a bare 2 m gap reads as "the house stands on the road",
+// and tall blocks need more room so the canyon does not close over the sidewalk.
+export const SETBACK_MIN = 5.0;      // absolute minimum from the outer edge of the sidewalk (m)
+export const SETBACK_PER_FLOOR = 0.75; // extra setback per floor above the second one (m)
+export const SETBACK_MAX = 18;
+
 export function plan(city, R) {
   const out = [];
   const edges = city.edges.filter((e) => e.kind === 'road' && !e.bridge && e.length > 36);
@@ -280,7 +286,9 @@ export function plan(city, R) {
     return !separatedNow && hi > 0.03 && lo < 0.97;
   };
 
-  const accept = (b, minRoadClearance = 0.25) => {
+  // clearance from the outer sidewalk edge of EVERY nearby street, not just the front one:
+  // corner lots used to end up a metre from the side street and read as standing on its sidewalk.
+  const accept = (b, minRoadClearance = 2.5) => {
     const pts = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push(V.add(V.add(b.C, V.mul(b.ex, (sx * b.W) / 2)), V.mul(b.uz, (sz * b.D) / 2)));
     pts.push(b.C, V.add(b.C, V.mul(b.ex, b.W / 2)), V.add(b.C, V.mul(b.ex, -b.W / 2)), V.add(b.C, V.mul(b.uz, b.D / 2)), V.add(b.C, V.mul(b.uz, -b.D / 2)));
@@ -471,6 +479,7 @@ export function plan(city, R) {
     return gridRoute();
   };
 
+  let b_floors = 0;
   for (const e of edges) {
     const cum = cumulative(e.path);
     for (const side of [1, -1]) {
@@ -487,11 +496,13 @@ export function plan(city, R) {
         const lotDir = V.mul(V.right(q.t), side); // from the carriageway into the block
         const uz = V.mul(lotDir, -1); // local +z is the street-facing normal of the front facade
         const ex = [uz[1], -uz[0]];
-        const setback = spec.setback[0] + R() * (spec.setback[1] - spec.setback[0]);
-        const b = { C: V.add(q.p, V.mul(lotDir, e.hw + e.sw + setback + D / 2)), uz, ex, W, D, zone, edge: e };
+        // setback from the kerb: at least SETBACK_MIN, wider for the zone, wider again for tall blocks
+        b_floors = spec.floors[0] + Math.floor(R() * (spec.floors[1] - spec.floors[0] + 1));
+        if (R() < spec.tall) b_floors += 3 + Math.floor(R() * 3);
+        const base = Math.max(SETBACK_MIN, spec.setback[0] + R() * (spec.setback[1] - spec.setback[0]));
+        const setback = Math.min(SETBACK_MAX, base + Math.max(0, b_floors - 2) * SETBACK_PER_FLOOR);
+        const b = { C: V.add(q.p, V.mul(lotDir, e.hw + e.sw + setback + D / 2)), uz, ex, W, D, zone, edge: e, floors: b_floors };
         if (R() < spec.skip || !accept(b)) { s += 3; continue; }
-        b.floors = spec.floors[0] + Math.floor(R() * (spec.floors[1] - spec.floors[0] + 1));
-        if (R() < spec.tall) b.floors += 3 + Math.floor(R() * 3);
         const gap = spec.gap[0] + R() * (spec.gap[1] - spec.gap[0]);
         s += W + (gap < 0.6 ? 0 : gap);
         const pal = PALETTE[zone];
@@ -523,7 +534,7 @@ export function plan(city, R) {
     const W = (5 + Math.floor(infillR() * 4)) * 3, D = (5 + Math.floor(infillR() * 4)) * 3;
     const uz = V.norm(V.sub(near.point, p)), ex = [uz[1], -uz[0]];
     const b = { C: p, uz, ex, W, D, zone, edge: near.edge, infill: true };
-    if (!accept(b, 10)) continue;
+    if (!accept(b, 6)) continue;
     const accessStart = V.add(b.C, V.mul(uz, D / 2 + 0.18));
     const roadSeg = V.sub(near.b, near.a), roadSegLen = V.len(roadSeg);
     let access = null, accessLength = Infinity, accessMeta = null, networkAccess = false;

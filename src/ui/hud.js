@@ -16,6 +16,32 @@ const CSS = `
 #hud kbd { display: inline-block; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: rgba(255,255,255,.08); color: var(--text); font: inherit; }
 #hud .bar { height: 4px; margin-top: 8px; border-radius: 2px; background: rgba(255,255,255,.12); overflow: hidden; }
 #hud .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+#hud .touch { display: none; position: absolute; right: 16px; bottom: 120px; gap: 10px; pointer-events: auto; }
+#hud .touch button { width: 58px; height: 58px; border-radius: 50%; border: 1px solid var(--line);
+  background: rgba(16,22,30,.82); color: var(--text); font: 600 15px/1 "Segoe UI", Arial, sans-serif; }
+#hud .touch button:active { background: rgba(255,207,64,.28); }
+
+/* Телефон в ландшафте: низкий экран. Панели компактнее, карта ниже, подсказка клавиш скрыта. */
+@media (max-height: 520px) {
+  #hud .route { left: 8px; top: 8px; width: min(270px, calc(100vw - 16px)); padding: 7px 10px; }
+  #hud .route .map { height: 58px; margin-top: 6px; }
+  #hud .route .sub, #hud .route .stop { margin-top: 2px; font-size: 12px; }
+  #hud .speed { right: 8px; bottom: 8px; min-width: 96px; padding: 7px 10px; }
+  #hud .speed .v { font-size: 30px; }
+  #hud .help { display: none; }
+  #hud .touch { display: flex; right: 8px; bottom: 92px; }
+}
+@media (max-height: 380px) {
+  #hud .route { width: min(240px, calc(100vw - 16px)); }
+  #hud .route .map { height: 46px; margin-top: 5px; }
+  #hud .speed .v { font-size: 24px; }
+}
+/* Узкий экран (телефон в портрете): одна колонка, без перекрытий */
+@media (max-width: 520px) {
+  #hud .route { width: calc(100vw - 16px); left: 8px; top: 8px; }
+  #hud .help { display: none; }
+  #hud .touch { display: flex; }
+}
 `;
 
 export function createHud(root, onAction) {
@@ -26,7 +52,8 @@ export function createHud(root, onAction) {
   root.innerHTML = `
     <div class="panel route"><span class="n"></span><span class="name"></span><div class="sub"></div><div class="stop"></div><canvas class="map" width="560" height="180" aria-label="Карта маршрута"></canvas></div>
     <div class="panel speed"><div><span class="v">0</span> <span class="u">км/ч</span></div><div class="mode"></div><div class="bar"><i></i></div></div>
-    <div class="panel help"><kbd>W</kbd>/<kbd>S</kbd> ход / тормоз · <kbd>A</kbd>/<kbd>D</kbd> руль · <kbd>Пробел</kbd> ручник · <kbd>P</kbd> автопилот · <kbd>C</kbd> камера · <kbd>[</kbd>/<kbd>]</kbd> маршрут · <kbd>R</kbd> на маршрут · <kbd>H</kbd> сигнал</div>`;
+    <div class="panel help"><kbd>W</kbd>/<kbd>S</kbd> ход / тормоз · <kbd>A</kbd>/<kbd>D</kbd> руль · <kbd>Пробел</kbd> ручник · <kbd>P</kbd> автопилот · <kbd>C</kbd> камера · <kbd>[</kbd>/<kbd>]</kbd> маршрут · <kbd>R</kbd> на маршрут · <kbd>H</kbd> сигнал</div>
+    <div class="touch"><button data-hold="brake" aria-label="тормоз">▼</button><button data-hold="throttle" aria-label="ход">▲</button></div>`;
   const q = (s) => root.querySelector(s);
   const el = { n: q('.route .n'), name: q('.route .name'), sub: q('.route .sub'), stop: q('.route .stop'), v: q('.speed .v'), mode: q('.speed .mode'), bar: q('.bar i') };
   const mapCanvas = q('.route .map'), mapCtx = mapCanvas.getContext('2d');
@@ -98,13 +125,24 @@ export function createHud(root, onAction) {
   canvas.addEventListener('pointerdown', (e) => { drag.on = true; drag.x = e.clientX; drag.y = e.clientY; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => { if (!drag.on) return; drag.dx += e.clientX - drag.x; drag.dy += e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY; });
   canvas.addEventListener('pointerup', () => { drag.on = false; });
+  // touch/mouse buttons: hold to drive, like the keyboard
+  const held = new Set();
+  for (const btn of root.querySelectorAll('.touch button')) {
+    const key = btn.dataset.hold;
+    const on = (e) => { e.preventDefault(); held.add(key); btn.setPointerCapture?.(e.pointerId); };
+    const off = () => held.delete(key);
+    btn.addEventListener('pointerdown', on);
+    btn.addEventListener('pointerup', off);
+    btn.addEventListener('pointercancel', off);
+    btn.addEventListener('pointerleave', off);
+  }
   const down = (...codes) => codes.some((c) => keys.has(c));
   let last = {};
   return {
     input() {
       return {
-        throttle: down('KeyW', 'ArrowUp') ? 1 : 0,
-        brake: down('KeyS', 'ArrowDown') ? 1 : 0,
+        throttle: held.has('throttle') || down('KeyW', 'ArrowUp') ? 1 : 0,
+        brake: held.has('brake') || down('KeyS', 'ArrowDown') ? 1 : 0,
         steer: (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0),
         handbrake: down('Space'),
       };
