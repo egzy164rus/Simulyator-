@@ -17,3 +17,6 @@ id_rsa*
 image-search/
 *.log
 .DS_Store
+
+# локальные данные инструментов
+.local/

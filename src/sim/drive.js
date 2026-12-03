@@ -1,7 +1,7 @@
 // Vehicle state: kinematic bicycle model, route tracking and an autopilot that follows a route
 // (pure pursuit), slows for curves and stops at the stops.
 import { angDiff, pointAt } from '../core/math2d.js';
-import { BUS } from './trolleybus.js';
+import { BUS, SHOE_TRAIL } from './trolleybus.js';
 import { WIRE_Y, WIRE_GAUGE } from '../city/wires.js';
 import { SIG } from './signals.js';
 
@@ -38,6 +38,7 @@ export class Drive {
     const q = pointAt(R.pts, this.s, R.cum);
     this.x = q.p[0]; this.z = q.p[1]; this.yaw = Math.atan2(q.t[1], q.t[0]);
     this.v = 0; this.steer = 0; this.seg = q.i; this.onRoute = true;
+    this.segSet = false; // первый locate() ищет по всему маршруту, а не в узком окне
     this.dwell = 0;
     this.nextStop = R.stopS.findIndex((ss) => ss > this.s + 2);
     if (this.nextStop < 0) this.nextStop = 0;
@@ -60,10 +61,20 @@ export class Drive {
 
   locate() {
     const R = this.R, n = R.pts.length - 1;
+    // Wide search on the first call and whenever the bus is off the route. The narrow window is
+    // only safe once the current segment is meaningful: at s ≈ 0 it wraps around the array and
+    // would snap the bus to the far end of the route.
+    if (!this.segSet) {
+      const pr = this.project([this.x, this.z], 0, n - 1);
+      this.onRoute = pr.d < 4;
+      if (this.onRoute) { this.s = pr.s; this.seg = pr.i; this.segSet = true; }
+      return pr;
+    }
     // short window: route loops come close to themselves, a long window could jump across the loop
     const pr = this.project([this.x, this.z], this.seg - 2, this.seg + 10);
     this.onRoute = pr.d < 4;
     if (this.onRoute) { this.s = pr.s; this.seg = pr.i; }
+    else this.segSet = false; // re-acquire with a full search on the next step
     return pr;
   }
 
@@ -76,8 +87,11 @@ export class Drive {
   wireTips() {
     if (!this.onRoute) return null;
     const R = this.R;
-    const q = pointAt(R.pts, wrap(this.s - 5.4, R.length), R.cum);
-    const rx = -q.t[1], rz = q.t[0];
+    const q = pointAt(R.pts, wrap(this.s - SHOE_TRAIL, R.length), R.cum);
+    // The poles are rigidly mounted on the bus, so the two shoes sit symmetric about the bus axis:
+    // take the lateral direction from the heading, not from the wire under the shoe (on tight
+    // turning loops the two directions differ and the poles would appear to cross).
+    const rx = -Math.sin(this.yaw), rz = Math.cos(this.yaw);
     const h = WIRE_GAUGE / 2;
     return [[q.p[0] - rx * h, WIRE_Y + 0.03, q.p[1] - rz * h], [q.p[0] + rx * h, WIRE_Y + 0.03, q.p[1] + rz * h]];
   }

@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Превью: штанги троллейбуса</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0f14; color: #dfe7ef;
+    font: 13px/1.4 "Segoe UI", Arial, sans-serif; }
+  canvas { display: block; }
+  #hud { position: fixed; left: 12px; top: 10px; padding: 8px 12px; border-radius: 8px;
+    background: rgba(16,22,30,.86); border: 1px solid rgba(255,255,255,.12); white-space: pre; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">загрузка…</div>
+<script type="module">
+// Лёгкая сцена только с троллейбусом: проверка геометрии штанг без загрузки города.
+import * as THREE from 'three';
+import { createTrolleybus, BUS, SHOE_TRAIL, POLE_MAX_LEN } from '/src/sim/trolleybus.js';
+
+const WIRE_Y = 5.8, GAUGE = 0.6;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(1);
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d1219);
+scene.add(new THREE.HemisphereLight(0xcfe3ff, 0x2b2f33, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(-8, 14, 10);
+scene.add(sun);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x2a2f35, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2;
+scene.add(ground);
+
+// провода вдоль +z на высоте WIRE_Y
+const wireMat = new THREE.MeshStandardMaterial({ color: 0xffcf40, roughness: 0.4, metalness: 0.2 });
+for (const sx of [-1, 1]) {
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 40, 6), wireMat);
+  wire.rotation.x = Math.PI / 2;
+  wire.position.set(sx * GAUGE / 2, WIRE_Y, 0);
+  scene.add(wire);
+}
+
+const bus = await createTrolleybus();
+scene.add(bus.group);
+// контактные точки: позади задней оси на SHOE_TRAIL, на проводах.
+// Порядок как в Drive.wireTips(): tip[0] — ЛЕВЫЙ провод (локальный +x), tip[1] — правый.
+const tips = [
+  [+GAUGE / 2, WIRE_Y + 0.03, BUS.rearAxle - SHOE_TRAIL],
+  [-GAUGE / 2, WIRE_Y + 0.03, BUS.rearAxle - SHOE_TRAIL],
+];
+bus.setPoles(tips);
+bus.update(0, 0);
+
+// угловая метка, чтобы видеть ориентацию: красный куб у переднего бампера
+const nose = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5), new THREE.MeshStandardMaterial({ color: 0xd23b2f }));
+nose.position.set(0, 0.3, BUS.length / 2 + 1.5);
+scene.add(nose);
+
+const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 200);
+const views = {
+  rear: { pos: [7.5, 6.2, -13.5], look: [0, 3.9, -3.4] },
+  top: { pos: [0.6, 13.5, -6.2], look: [0, 4.2, -3.2] },
+  side: { pos: [16.5, 4.2, -3.0], look: [0, 4.1, -3.0] },
+  online: { pos: [0, 4.8, -16.5], look: [0, 5.2, -5.0] },
+};
+function apply(name) {
+  const v = views[name] || views.rear;
+  camera.position.set(...v.pos);
+  camera.lookAt(...v.look);
+  camera.updateMatrixWorld(true);
+  renderer.render(scene, camera);
+}
+window.__view = apply;
+window.__info = () => ({
+  poleLen: bus.group.children.filter((c) => c.geometry?.type === 'CylinderGeometry').map((c) => +(c.scale.y).toFixed(2)),
+  maxPoleLen: POLE_MAX_LEN,
+  shoeY: bus.group.children.filter((c) => c.geometry?.type === 'BoxGeometry' && Math.abs(c.position.y - WIRE_Y) < 0.2).map((c) => +c.position.y.toFixed(2)),
+  shoeX: bus.group.children.filter((c) => c.geometry?.type === 'BoxGeometry' && Math.abs(c.position.y - WIRE_Y) < 0.2).map((c) => +c.position.x.toFixed(2)),
+  shoeZ: bus.group.children.filter((c) => c.geometry?.type === 'BoxGeometry' && Math.abs(c.position.y - WIRE_Y) < 0.2).map((c) => +c.position.z.toFixed(2)),
+});
+
+apply('rear');
+document.getElementById('hud').textContent = 'штанги: ' + JSON.stringify(window.__info());
+window.__ready = true;
+</script>
+</body>
+</html>

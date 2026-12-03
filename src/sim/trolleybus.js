@@ -4,10 +4,17 @@ import * as THREE from 'three';
 import { loadGLTF } from '../app/assets.js';
 import { WIRE_Y, WIRE_GAUGE } from '../city/wires.js';
 
+// Trolley poles: keep the contact point physically reachable (real trolley poles are ~5.5 m long
+// and lean back about 40°), and put the two wires under the two shoe centres.
+export const SHOE_HALF_WIDTH = 0.11; // half width of the collector shoe
+export const POLE_MAX_LEN = 6.2;   // sanity limit for the pole length
+export const SHOE_TRAIL = 3.6;     // contact point trails the rear axle by this much (m)
+
+
 export const BUS = {
   length: 12.0, width: 2.55, wheelbase: 6.75,
   frontAxle: 3.45, rearAxle: -3.3, track: 1.2465, wheelR: 0.46,
-  roofY: 3.11, poleBase: [0.28, 3.2, -4.4],
+  roofY: 3.11, poleBase: [0.30, 3.22, -4.35],
 };
 
 function signTexture(route) {
@@ -154,16 +161,30 @@ export async function createTrolleybus() {
 
   // Roof base, two live trolley poles, and a small collector shoe on each pole.
   const baseMat = new THREE.MeshStandardMaterial({ color: 0x323940, roughness: 0.55, metalness: 0.55 });
-  for (const sx of [-1, 1]) addBox(0.34, 0.12, 0.55, sx * BUS.poleBase[0], 3.14, BUS.poleBase[2], baseMat);
-  const poleGeo = new THREE.CylinderGeometry(0.022, 0.03, 1, 8);
+  // two roof turntables, a straight pole from each, and a collector shoe at the contact point
+  for (const sx of [-1, 1]) {
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.09, 0.5), baseMat);
+    plate.position.set(sx * BUS.poleBase[0], BUS.poleBase[1] - 0.06, BUS.poleBase[2]);
+    plate.castShadow = true; group.add(plate);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.16, 10), baseMat);
+    pin.position.set(sx * BUS.poleBase[0], BUS.poleBase[1] + 0.04, BUS.poleBase[2]);
+    pin.castShadow = true; group.add(pin);
+  }
+  const poleGeo = new THREE.CylinderGeometry(0.028, 0.042, 1, 10);
   poleGeo.translate(0, 0.5, 0);
-  const poleMat = new THREE.MeshStandardMaterial({ color: 0x23282d, roughness: 0.45, metalness: 0.68 });
-  const shoeGeo = new THREE.BoxGeometry(0.11, 0.045, 0.23);
-  const poles = [-1, 1].map((sx) => {
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b3136, roughness: 0.42, metalness: 0.7 });
+  const shoeGeo = new THREE.BoxGeometry(0.2, 0.05, 0.28);
+  const springGeo = new THREE.CylinderGeometry(0.05, 0.05, 0.34, 8);
+  // poles[0] is the left-hand pole (local +x), poles[1] the right-hand one. Drive.wireTips() returns
+  // tip[0] on the left wire and tip[1] on the right one, so the orders have to match — otherwise the
+  // two poles cross each other above the roof.
+  const poles = [1, -1].map((sx) => {
     const m = new THREE.Mesh(poleGeo, poleMat); m.castShadow = true; group.add(m);
     const shoe = new THREE.Mesh(shoeGeo, baseMat); shoe.castShadow = true; group.add(shoe);
+    // a visible pull-off spring at the base, like the real thing
+    const spring = new THREE.Mesh(springGeo, poleMat); spring.castShadow = true; group.add(spring);
     m.userData.base = new THREE.Vector3(sx * BUS.poleBase[0], BUS.poleBase[1], BUS.poleBase[2]);
-    m.userData.sx = sx; m.userData.shoe = shoe;
+    m.userData.sx = sx; m.userData.shoe = shoe; m.userData.spring = spring;
     return m;
   });
 
@@ -187,7 +208,7 @@ export async function createTrolleybus() {
   }
 
   const up = new THREE.Vector3(0, 1, 0), axisX = new THREE.Vector3(1, 0, 0);
-  const tipLocal = new THREE.Vector3(), dir = new THREE.Vector3();
+  const tipLocal = new THREE.Vector3(), dir = new THREE.Vector3(), down = new THREE.Vector3();
   const spinQ = new THREE.Quaternion(), steerQ = new THREE.Quaternion();
   let spin = 0;
 
@@ -211,16 +232,26 @@ export async function createTrolleybus() {
     setPoles(tips) {
       group.updateMatrixWorld(true);
       for (let k = 0; k < 2; k++) {
-        const m = poles[k], shoe = m.userData.shoe, t = tips && tips[k];
+        const m = poles[k], shoe = m.userData.shoe, spring = m.userData.spring, t = tips && tips[k];
         if (t) { tipLocal.set(t[0], t[1], t[2]); group.worldToLocal(tipLocal); }
-        else tipLocal.copy(m.userData.base).add(new THREE.Vector3(m.userData.sx * 0.25, 0.22, -4.7));
+        else {
+          // off the wire: the pole drops back onto its rest cradle, leaning about 45° backwards
+          tipLocal.copy(m.userData.base).add(new THREE.Vector3(m.userData.sx * 0.82, -3.0, -3.3));
+        }
         dir.copy(tipLocal).sub(m.userData.base);
-        const len = dir.length();
+        const len = Math.min(POLE_MAX_LEN, Math.max(1.0, dir.length()));
+        dir.normalize();
+        // the cylinder's axis is +Y: rotate it onto the pole direction; the pole points up and back
         m.position.copy(m.userData.base);
-        m.quaternion.setFromUnitVectors(up, dir.normalize());
+        m.quaternion.setFromUnitVectors(up, dir);
         m.scale.set(1, len, 1);
-        shoe.position.copy(tipLocal);
-        shoe.quaternion.copy(m.quaternion);
+        shoe.position.copy(m.userData.base).addScaledVector(dir, len);
+        // a real collector shoe is a small block that hangs under the wire, level with it
+        shoe.quaternion.identity();
+        // the spring sits on the first metre of the pole
+        down.copy(m.userData.base).addScaledVector(dir, 0.55);
+        spring.position.copy(down);
+        spring.quaternion.copy(m.quaternion);
       }
     },
   };
