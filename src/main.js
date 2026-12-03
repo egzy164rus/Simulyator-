@@ -20,6 +20,7 @@ import { placeLamps, buildLamps } from './world/lamps.js';
 import { buildTrees } from './world/trees.js';
 import { buildTraffic } from './world/traffic.js';
 import { buildPublicSpaces } from './world/publicspaces.js';
+import { registerPWA } from './app/pwa.js';
 
 const params = new URLSearchParams(location.search);
 const quality = QUALITY[params.get('q')] || QUALITY.medium;
@@ -301,3 +302,6 @@ main().catch((err) => {
   $('fatal').textContent = 'Ошибка: ' + (err && err.message ? err.message : err);
   window.__error = String(err && err.stack ? err.stack : err);
 });
+
+// PWA: service worker, офлайн-режим, установка на устройство
+registerPWA();

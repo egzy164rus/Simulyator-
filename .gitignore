@@ -1,15 +1,11 @@
-# Dependencies and generated build output
 node_modules/
 dist/
+dist-pages/
 coverage/
-
-# Local caches
 .cache/
 .npm/
 .vite/
 .arena/
-
-# Local credentials and environment files
 .ssh/
 .env
 .env.*
@@ -18,8 +14,6 @@ coverage/
 *.key
 id_ed25519*
 id_rsa*
-
-# Local research downloads and temporary files
 image-search/
 *.log
 .DS_Store
