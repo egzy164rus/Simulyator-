@@ -1,0 +1,21 @@
+{
+  "name": "trolleybus-sim",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "3D trolleybus driver simulator — city map and overhead contact network",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "validate": "node tools/check_city.mjs && node tools/check_signals.mjs && node tools/check_routes.mjs && node tools/check_drive.mjs && node tools/check_traffic.mjs && node tools/check_building_frontage.mjs && node tools/check_building_access.mjs"
+  },
+  "dependencies": {
+    "meshoptimizer": "^1.3.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2",
+    "vite": "^8.4.1"
+  }
+}

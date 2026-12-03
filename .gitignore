@@ -1,0 +1,25 @@
+# Dependencies and generated build output
+node_modules/
+dist/
+coverage/
+
+# Local caches
+.cache/
+.npm/
+.vite/
+.arena/
+
+# Local credentials and environment files
+.ssh/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+
+# Local research downloads and temporary files
+image-search/
+*.log
+.DS_Store

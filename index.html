@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Зареченск — троллейбусный симулятор</title>
+<style>
+  :root { --panel: rgba(16, 22, 30, 0.82); --line: rgba(255, 255, 255, 0.14); --text: #e9eef4; --dim: #9fb0c0; --accent: #ffcf40; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0f14; color: var(--text);
+    font: 14px/1.35 "Segoe UI", "Noto Sans", "DejaVu Sans", Arial, sans-serif; user-select: none; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    background: linear-gradient(180deg, #10161e, #0b0f14); z-index: 20; transition: opacity .5s; }
+  #loading.hidden { opacity: 0; pointer-events: none; }
+  #loading h1 { margin: 0; font-size: 34px; font-weight: 600; letter-spacing: .02em; }
+  #loading h1 span { color: var(--accent); }
+  #loading .sub { color: var(--dim); }
+  #bar { width: min(420px, 70vw); height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+  #bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+  #status { color: var(--dim); min-height: 1.4em; text-align: center; max-width: 80vw; }
+  #fatal { color: #ff8a7a; white-space: pre-wrap; max-width: 80vw; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading">
+  <h1>Зареченск <span>·</span> троллейбус</h1>
+  <div class="sub">Город и контактная сеть строятся…</div>
+  <div id="bar"><i></i></div>
+  <div id="status">Загрузка…</div>
+  <div id="fatal"></div>
+</div>
+<div id="ui"></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
