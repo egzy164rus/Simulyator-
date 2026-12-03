@@ -172,11 +172,11 @@ function bakeTile(renderer, kit, cell, bg) {
 
 // ---- lot planning ---------------------------------------------------------
 const ZSPEC = {
-  center: { w: [5, 11], d: [6, 9], floors: [4, 8], tall: 0.12, gap: [0, 1.5], skip: 0, setback: [1.6, 2.4] },
-  mid: { w: [5, 10], d: [5, 8], floors: [3, 6], tall: 0.05, gap: [0, 3], skip: 0.06, setback: [2, 3.2] },
-  out: { w: [4, 8], d: [4, 7], floors: [2, 4], tall: 0, gap: [6, 16], skip: 0.38, setback: [2.5, 4] },
+  center: { w: [5, 11], d: [6, 9], floors: [4, 8], tall: 0.12, gap: [0, 1.5], skip: 0, setback: [7.5, 10] },
+  mid: { w: [5, 10], d: [5, 8], floors: [3, 6], tall: 0.05, gap: [0, 3], skip: 0.06, setback: [8, 11] },
+  out: { w: [4, 8], d: [4, 7], floors: [2, 4], tall: 0, gap: [6, 16], skip: 0.38, setback: [8.5, 12] },
   private: { w: [3, 4], d: [3, 3], floors: [1, 2], tall: 0, gap: [10, 20], skip: 0.35, setback: [4, 7] },
-  industrial: { w: [6, 9], d: [5, 6], floors: [2, 3], tall: 0, gap: [8, 20], skip: 0.2, setback: [3, 6] },
+  industrial: { w: [6, 9], d: [5, 6], floors: [2, 3], tall: 0, gap: [8, 20], skip: 0.2, setback: [9, 14] },
 };
 const PALETTE = {
   center: [['#b5553a', 0], ['#c98a4b', 1], ['#d9c7a3', 1], ['#9fb0a0', 1], ['#c9b8b0', 1], ['#a8b4c0', 1], ['#8c4a3a', 0], ['#e0d2b8', 1], ['#b98f6a', 1], ['#c4a35a', 1]],
@@ -235,9 +235,9 @@ function zoneAt(p) {
 
 // Houses are kept back from the kerb: a bare 2 m gap reads as "the house stands on the road",
 // and tall blocks need more room so the canyon does not close over the sidewalk.
-export const SETBACK_MIN = 5.0;      // absolute minimum from the outer edge of the sidewalk (m)
-export const SETBACK_PER_FLOOR = 0.75; // extra setback per floor above the second one (m)
-export const SETBACK_MAX = 18;
+export const SETBACK_MIN = 7.5;        // absolute minimum from the outer edge of the sidewalk (m)
+export const SETBACK_PER_FLOOR = 0.9;  // extra setback per floor above the second one (m)
+export const SETBACK_MAX = 24;
 
 export function plan(city, R) {
   const out = [];
@@ -288,7 +288,7 @@ export function plan(city, R) {
 
   // clearance from the outer sidewalk edge of EVERY nearby street, not just the front one:
   // corner lots used to end up a metre from the side street and read as standing on its sidewalk.
-  const accept = (b, minRoadClearance = 2.5) => {
+  const accept = (b, minRoadClearance = 4.0) => {
     const pts = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) pts.push(V.add(V.add(b.C, V.mul(b.ex, (sx * b.W) / 2)), V.mul(b.uz, (sz * b.D) / 2)));
     pts.push(b.C, V.add(b.C, V.mul(b.ex, b.W / 2)), V.add(b.C, V.mul(b.ex, -b.W / 2)), V.add(b.C, V.mul(b.uz, b.D / 2)), V.add(b.C, V.mul(b.uz, -b.D / 2)));
@@ -534,7 +534,7 @@ export function plan(city, R) {
     const W = (5 + Math.floor(infillR() * 4)) * 3, D = (5 + Math.floor(infillR() * 4)) * 3;
     const uz = V.norm(V.sub(near.point, p)), ex = [uz[1], -uz[0]];
     const b = { C: p, uz, ex, W, D, zone, edge: near.edge, infill: true };
-    if (!accept(b, 6)) continue;
+    if (!accept(b, 7)) continue;
     const accessStart = V.add(b.C, V.mul(uz, D / 2 + 0.18));
     const roadSeg = V.sub(near.b, near.a), roadSegLen = V.len(roadSeg);
     let access = null, accessLength = Infinity, accessMeta = null, networkAccess = false;

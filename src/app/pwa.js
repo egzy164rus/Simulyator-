@@ -7,10 +7,13 @@ function chip(text, { action, onClick, tone = 'info' } = {}) {
   el.type = 'button';
   el.textContent = text;
   el.dataset.tone = tone;
+  // на тач-устройствах снизу справа стоят педали — плашку уводим наверх по центру
+  const touchMode = (navigator.maxTouchPoints || 0) > 0 || matchMedia('(pointer: coarse)').matches;
   Object.assign(el.style, {
     position: 'fixed',
-    right: '14px',
-    bottom: '14px',
+    ...(touchMode
+      ? { left: '50%', transform: 'translateX(-50%)', top: '8px', bottom: 'auto' }
+      : { right: '14px', bottom: '14px' }),
     zIndex: 60,
     display: 'flex',
     alignItems: 'center',

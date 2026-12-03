@@ -16,6 +16,46 @@ export const TILE = {
   green_metal_rust: 1.0,
 };
 
+// ?notex=1 — не декодировать текстуры (диагностика в headless-браузере и очень слабые устройства):
+// картинка теряет детали, но сцена собирается в разы дешевле по памяти.
+const NOTEX = typeof location !== 'undefined' && new URLSearchParams(location.search).get('notex') === '1';
+function blankTexture(srgb) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 2;
+  const g = c.getContext('2d');
+  g.fillStyle = srgb ? '#b9b6ae' : '#8080ff';
+  g.fillRect(0, 0, 2, 2);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.userData.blank = true;
+  return t;
+}
+
+// Полутоновой купол вместо HDRI: код неба читает пиксели HDR (обрезка солнца), поэтому заглушка
+// должна быть DataTexture в half-float, а не canvas.
+export function blankHDR(size = 256) {
+  const data = new Uint16Array(size * size * 4);
+  const half = THREE.DataUtils.toHalfFloat;
+  for (let y = 0; y < size; y++) {
+    const v = 0.55 + 0.45 * (y / size); // светлее к «небу», темнее к «земле»
+    for (let x = 0; x < size; x++) {
+      const i = (y * size + x) * 4;
+      data[i] = half(0.55 * v + 0.25);
+      data[i + 1] = half(0.62 * v + 0.27);
+      data[i + 2] = half(0.72 * v + 0.3);
+      data[i + 3] = half(1);
+    }
+  }
+  const t = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.HalfFloatType);
+  t.mapping = THREE.EquirectangularReflectionMapping;
+  t.colorSpace = THREE.LinearSRGBColorSpace;
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  t.userData.blank = true;
+  return t;
+}
+
 const texLoader = new THREE.TextureLoader();
 const gltfLoader = new GLTFLoader();
 const hdrLoader = new HDRLoader();
@@ -32,6 +72,7 @@ function track(promise) {
 export { progress };
 
 function loadTexture(url, srgb) {
+  if (NOTEX) return Promise.resolve(blankTexture(srgb));
   return new Promise((resolve, reject) => {
     texLoader.load(url, (t) => {
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
@@ -55,6 +96,7 @@ export function loadPBR(id, res = '1k', maps = 'dna') {
 }
 
 export function loadHDR(id) {
+  if (NOTEX) return track(Promise.resolve(blankHDR()));
   return track(new Promise((resolve, reject) => {
     hdrLoader.load(`${BASE}hdri/${id}.hdr`, (t) => { t.mapping = THREE.EquirectangularReflectionMapping; resolve(t); }, undefined, () => reject(new Error('HDRI ' + id)));
   }));

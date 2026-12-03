@@ -19,6 +19,9 @@
 <script type="module">
 // Проверка вёрстки HUD на телефонных размерах без загрузки города.
 import { createHud } from '/src/ui/hud.js';
+import { createTouchControls } from '/src/ui/touch.js';
+if ((navigator.maxTouchPoints || 0) > 0 || matchMedia('(pointer: coarse)').matches) document.getElementById('ui').classList.add('touch-mode');
+createTouchControls(document.body);
 const hud = createHud(document.getElementById('ui'), () => {});
 // createHud заменяет содержимое корня и назначает id="hud"; дальше ищем корень заново.
 const root = document.getElementById('hud');
@@ -35,7 +38,7 @@ hud.set({
     bus: [0, 128, 0],
   },
 });
-const info = root.querySelector('.touch');
+const info = document.querySelector('#touch');
 window.__hudInfo = () => ({
   view: [window.innerWidth, window.innerHeight],
   touchVisible: info ? getComputedStyle(info).display : 'none',

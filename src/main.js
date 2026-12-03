@@ -21,6 +21,7 @@ import { buildTrees } from './world/trees.js';
 import { buildTraffic } from './world/traffic.js';
 import { buildPublicSpaces } from './world/publicspaces.js';
 import { registerPWA } from './app/pwa.js';
+import { createTouchControls } from './ui/touch.js';
 
 const params = new URLSearchParams(location.search);
 const quality = QUALITY[params.get('q')] || QUALITY.medium;
@@ -167,6 +168,13 @@ async function main() {
   }
   const cabView = params.get('view') === 'cab';
   const cam = { mode: { chase: 0, cab: 1, drone: 2 }[params.get('view') || 'chase'] ?? 0, yaw: cabView ? 0 : 0.5, pitch: cabView ? 0.07 : 0, pos: new THREE.Vector3(), look: new THREE.Vector3(), init: false };
+  // Сенсорное управление (виртуальный руль + педали); на десктопе оно не мешает, но скрыто.
+  const touchUI = createTouchControls(document.body, {
+    // любое касание руля или педалей выключает автопилот: иначе ввод ничего не меняет
+    onUserInput: () => { if (drive.auto) { drive.auto = false; hud.flashMode?.(); } },
+  });
+  const isTouchDevice = (navigator.maxTouchPoints || 0) > 0 || matchMedia('(pointer: coarse)').matches;
+  if (isTouchDevice) $('ui').classList.add('touch-mode');
   const hud = createHud($('ui'), (action) => {
     if (action === 'auto') drive.auto = !drive.auto;
     else if (action === 'horn') horn();
@@ -231,6 +239,7 @@ async function main() {
 
   function sim(dt) {
     time.t += dt;
+    hud.setTouch({ steer: touchUI.steer(), throttle: touchUI.throttle(), brake: touchUI.brake() });
     let left = dt;
     while (left > 1e-5) {
       const h = Math.min(1 / 60, left);
@@ -239,6 +248,8 @@ async function main() {
     }
     place();
     bus.update(Math.abs(drive.v) * dt, drive.steer);
+    // виртуальный руль рисуется ровно по фактическому углу колёс — как руль в кабине
+    touchUI.sync(drive.steer, dt);
     bus.setPoles(drive.wireTips());
     traffic.update(dt, time.t);
     const d = hud.drag();
@@ -269,8 +280,17 @@ async function main() {
   resize();
 
   const app = {
+    THREE,
     renderer, scene, camera, quality, city, routes, stops, wires, M, sky, focus, buildings, drive, bus, cam, overhead, signals, signalHeads, stopProps, lamps: lampProps, trees, traffic,
     stats: { tData, tWorld, tBuildings, tTrees, roads: roads.stats, publicSpaces: publicSpaces.stats, signals: signalHeads.stats, overhead: overhead.stats, stops: stopProps.stats, lamps: lampProps.stats, trees: trees.stats, traffic: traffic.stats },
+    // диагностика: что за поверхность в точке (x, z) на высоте y
+    probe(x, y, z) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0), 0, 40);
+      return ray.intersectObjects(scene.children, true).slice(0, 6).map((h) => ({
+        name: h.object.name || h.object.type, parent: h.object.parent?.name || '',
+        y: +h.point.y.toFixed(2), dist: +h.distance.toFixed(2),
+      }));
+    },
     view(x, y, z, tx, ty, tz) {
       camera.position.set(x, y, z);
       camera.lookAt(tx, ty, tz);

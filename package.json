@@ -8,11 +8,12 @@
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
-    "validate": "node tools/check_city.mjs && node tools/check_signals.mjs && node tools/check_routes.mjs && node tools/check_drive.mjs && node tools/check_traffic.mjs && node tools/check_building_frontage.mjs && node tools/check_building_access.mjs && node tools/check_building_clearance.mjs && node tools/check_poles.mjs && node tools/check_bus_path.mjs",
+    "validate": "node tools/check_city.mjs && node tools/check_signals.mjs && node tools/check_routes.mjs && node tools/check_drive.mjs && node tools/check_traffic.mjs && node tools/check_building_frontage.mjs && node tools/check_building_access.mjs && node tools/check_building_clearance.mjs && node tools/check_poles.mjs && node tools/check_bus_path.mjs && node tools/check_touch.mjs && node tools/check_hud.mjs",
     "build:pages": "PWA_BASE=${PWA_BASE:-/$(basename $PWD)/} vite build",
     "check:pwa": "node tools/check_pwa.mjs",
     "check:poles": "node tools/check_poles.mjs && node tools/shot_poles.mjs",
-    "check:hud": "node tools/check_hud.mjs"
+    "check:hud": "node tools/check_hud.mjs",
+    "touch:check": "node tools/check_touch.mjs"
   },
   "dependencies": {
     "meshoptimizer": "^1.3.0",

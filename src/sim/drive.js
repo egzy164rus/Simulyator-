@@ -91,6 +91,8 @@ export class Drive {
     // The poles are rigidly mounted on the bus, so the two shoes sit symmetric about the bus axis:
     // take the lateral direction from the heading, not from the wire under the shoe (on tight
     // turning loops the two directions differ and the poles would appear to cross).
+    // Right-hand traffic: with heading t the kerb side is right(t) = (-t.z, t.x), i.e. the car's
+    // LEFT. The shoes hang over the two wires, so tip[0] takes the +right side, tip[1] the −right.
     const rx = -Math.sin(this.yaw), rz = Math.cos(this.yaw);
     const h = WIRE_GAUGE / 2;
     return [[q.p[0] - rx * h, WIRE_Y + 0.03, q.p[1] - rz * h], [q.p[0] + rx * h, WIRE_Y + 0.03, q.p[1] + rz * h]];
@@ -113,8 +115,9 @@ export class Drive {
       const ld = 1.8 + 0.5 * Math.abs(this.v);
       const tq = pointAt(R.pts, wrap(this.s + ld, L), R.cum);
       const dx = tq.p[0] - this.x, dz = tq.p[1] - this.z;
+      // alpha — угол на цель; steer > 0 поворачивает вправо (курс уменьшается), поэтому знак обратный
       const alpha = angDiff(this.yaw, Math.atan2(dz, dx));
-      steerIn = Math.max(-1, Math.min(1, Math.atan2(2 * BUS.wheelbase * Math.sin(alpha), Math.hypot(dx, dz)) / this.maxSteer()));
+      steerIn = Math.max(-1, Math.min(1, -Math.atan2(2 * BUS.wheelbase * Math.sin(alpha), Math.hypot(dx, dz)) / this.maxSteer()));
       // speed: brake for the curves ahead (path curvature in 8 m windows up to 56 m ahead)
       const heading = (s) => { const q = pointAt(R.pts, wrap(s, L), R.cum); return Math.atan2(q.t[1], q.t[0]); };
       let vt = CRUISE;
@@ -169,8 +172,10 @@ export class Drive {
     this.v += a * dt;
     if (hold || (throttle === 0 && brake === 0 && Math.sign(this.v) !== Math.sign(v0))) this.v = 0;
     if (this.v < -4) this.v = -4;
-    // kinematics about the rear axle
-    this.yaw += (this.v / BUS.wheelbase) * Math.tan(this.steer) * dt;
+    // Kinematics about the rear axle. Positive steer means the front wheels are turned to the
+    // driver's RIGHT, and a right turn decreases yaw: heading is (cos yaw, sin yaw) and the right
+    // hand side is (sin yaw, −cos yaw), which is a decrease of the angle.
+    this.yaw -= (this.v / BUS.wheelbase) * Math.tan(this.steer) * dt;
     this.x += Math.cos(this.yaw) * this.v * dt;
     this.z += Math.sin(this.yaw) * this.v * dt;
     this.odo += Math.abs(this.v) * dt;

@@ -9,6 +9,9 @@ import { WIRE_Y, WIRE_GAUGE } from '../city/wires.js';
 export const SHOE_HALF_WIDTH = 0.11; // half width of the collector shoe
 export const POLE_MAX_LEN = 6.2;   // sanity limit for the pole length
 export const SHOE_TRAIL = 3.6;     // contact point trails the rear axle by this much (m)
+// передаточное число руля: руль в кабине поворачивается на столько градусов на градус колёс.
+// Виртуальный руль на экране использует то же число, поэтому экран и кабина совпадают.
+export const STEER_RATIO = 5;
 
 
 export const BUS = {
@@ -152,8 +155,21 @@ export async function createTrolleybus() {
   const dash = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.32, 0.55), dashMat);
   dash.position.set(0, 1.42, 5.05); group.add(dash);
   const wheelMat = new THREE.MeshStandardMaterial({ color: 0x171a1e, roughness: 0.68 });
+  const steeringHub = new THREE.Group();
+  steeringHub.position.set(0.62, 1.78, 4.82);
+  steeringHub.rotation.x = -1.02; // наклон рулевой колонки
+  group.add(steeringHub);
   const steering = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.022, 8, 24), wheelMat);
-  steering.position.set(0.62, 1.78, 4.82); steering.rotation.x = -1.02; group.add(steering);
+  steeringHub.add(steering);
+  // перекладины: спицы делают поворот руля заметным из кабины
+  for (const a of [0, Math.PI / 2]) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.02, 0.02), wheelMat);
+    spoke.rotation.z = a;
+    steeringHub.add(spoke);
+  }
+  const steeringMark = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.02), new THREE.MeshStandardMaterial({ color: 0xffcf40, roughness: 0.5 }));
+  steeringMark.position.set(0.19, 0, 0);
+  steeringHub.add(steeringMark);
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.42, 10), wheelMat);
   column.position.set(0.62, 1.60, 5.04); column.rotation.x = -1.0; group.add(column);
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.78, 0.58), dashMat);
@@ -214,11 +230,14 @@ export async function createTrolleybus() {
 
   return {
     group,
+    steeringHub, // для проверок: руль в кабине
     setSign(route) {
       signMap.dispose(); signMap = signTexture(route); signMat.map = signMap; signMat.needsUpdate = true;
     },
     // wheelSpin: metres travelled; steer: front wheel angle in radians.
+    // steer — фактический угол колёс (рад), как в Drive.steer; руль в кабине повёрнут сильнее
     update(wheelSpin, steer) {
+      steeringHub.rotation.z = -steer * STEER_RATIO;
       spin -= wheelSpin / BUS.wheelR;
       spinQ.setFromAxisAngle(axisX, spin);
       steerQ.setFromAxisAngle(up, -steer);
