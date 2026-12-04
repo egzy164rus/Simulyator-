@@ -1,10 +1,15 @@
 // Verify infill entrances connect to sidewalks with clear, building-free pedestrian paths.
 import { buildCity } from '../src/city/graph.js';
 import { plan } from '../src/world/buildings.js';
+import { buildRoutes, buildStops } from '../src/city/routes.js';
 import { V, distToPolyline, distToSegment } from '../src/core/math2d.js';
 import { rng } from '../src/app/util.js';
+const __city = buildCity();
+const { routes } = buildRoutes(__city);
+buildStops(__city, routes);
+const routeList = routes;
 
-const buildings = plan(buildCity(), rng(20240607));
+const buildings = plan(__city, rng(20240607), routeList);
 const infill = buildings.filter((b) => b.infill);
 const linked = infill.filter((b) => b.access && b.access.length >= 2);
 const fail = [];

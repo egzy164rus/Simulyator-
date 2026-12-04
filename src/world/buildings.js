@@ -239,7 +239,10 @@ export const SETBACK_MIN = 7.5;        // absolute minimum from the outer edge o
 export const SETBACK_PER_FLOOR = 0.9;  // extra setback per floor above the second one (m)
 export const SETBACK_MAX = 24;
 
-export function plan(city, R) {
+// Минимальный отступ от линии маршрута (м). Дома стоят за газоном, а не над дорогой.
+export const ROUTE_CORRIDOR = 22;
+
+export function plan(city, R, routesForCorridor = []) {
   const out = [];
   const edges = city.edges.filter((e) => e.kind === 'road' && !e.bridge && e.length > 36);
   const all = city.edges.filter((e) => e.kind === 'road' || e.kind === 'loop');
@@ -286,6 +289,46 @@ export function plan(city, R) {
     return !separatedNow && hi > 0.03 && lo < 0.97;
   };
 
+  // Нормальный отступ от КОРИДОРА МАРШРУТОВ: важно не только расстояние до тротуара, а то,
+  // насколько близко фасад подходит к линии, по которой едет троллейбус. Раньше дома отодвигали
+  // только от тротуара, и из кабины они всё равно нависали над дорогой.
+  const routePts = [];
+  for (const route of routesForCorridor) {
+    for (let i = 0; i < route.pts.length - 1; i++) routePts.push([route.pts[i], route.pts[i + 1]]);
+  }
+  const routeGrid = new Map();
+  const RC = 120;
+  for (const [a, b] of routePts) {
+    const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), z0 = Math.min(a[1], b[1]), z1 = Math.max(a[1], b[1]);
+    for (let ix = Math.floor((x0 - ROUTE_CORRIDOR - 10) / RC); ix <= Math.floor((x1 + ROUTE_CORRIDOR + 10) / RC); ix++) {
+      for (let iz = Math.floor((z0 - ROUTE_CORRIDOR - 10) / RC); iz <= Math.floor((z1 + ROUTE_CORRIDOR + 10) / RC); iz++) {
+        const k = gk(ix, iz);
+        if (!routeGrid.has(k)) routeGrid.set(k, []);
+        routeGrid.get(k).push([a, b]);
+      }
+    }
+  }
+  const distToRoute = (p) => {
+    let m = Infinity;
+    for (const [a, b] of routeGrid.get(gk(Math.floor(p[0] / RC), Math.floor(p[1] / RC))) || []) {
+      const dx = b[0] - a[0], dz = b[1] - a[1];
+      const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+      m = Math.min(m, Math.hypot(a[0] + t * dx - p[0], a[1] + t * dz - p[1]));
+    }
+    return m;
+  };
+
+  // насколько дом ещё влезает в коридор маршрута (по углам и серединам сторон)
+  const corridorPush = (b) => {
+    let need = 0;
+    for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
+      const p = V.add(V.add(b.C, V.mul(b.ex, (sx * b.W) / 2)), V.mul(b.uz, (sz * b.D) / 2));
+      const d = distToRoute(p);
+      if (d < ROUTE_CORRIDOR) need = Math.max(need, ROUTE_CORRIDOR - d);
+    }
+    return need;
+  };
+
   // clearance from the outer sidewalk edge of EVERY nearby street, not just the front one:
   // corner lots used to end up a metre from the side street and read as standing on its sidewalk.
   const accept = (b, minRoadClearance = 4.0) => {
@@ -295,6 +338,7 @@ export function plan(city, R) {
     for (const p of pts) {
       if (p[0] < BOUNDS.x0 + 20 || p[0] > BOUNDS.x1 - 20 || p[1] < BOUNDS.z0 + 20 || p[1] > BOUNDS.z1 - 20) return false;
       if (clearance(p) < minRoadClearance) return false;
+      if (distToRoute(p) < ROUTE_CORRIDOR) return false;
       if (Math.abs(p[1] - riverZ(p[0])) < RIVER.halfWidth + BANK_RUN + 3) return false;
       const z = zoneAt(p);
       if (z === 'park' || z === 'forest') return false;
@@ -502,6 +546,13 @@ export function plan(city, R) {
         const base = Math.max(SETBACK_MIN, spec.setback[0] + R() * (spec.setback[1] - spec.setback[0]));
         const setback = Math.min(SETBACK_MAX, base + Math.max(0, b_floors - 2) * SETBACK_PER_FLOOR);
         const b = { C: V.add(q.p, V.mul(lotDir, e.hw + e.sw + setback + D / 2)), uz, ex, W, D, zone, edge: e, floors: b_floors };
+        // Если дом попадает в коридор маршрута — не выбрасываем его, а отодвигаем вглубь квартала,
+        // пока фасад не окажется на положенном расстоянии от линии троллейбуса.
+        for (let push = 0; push < 6; push++) {
+          const need = corridorPush(b);
+          if (need <= 0.05) break;
+          b.C = V.add(b.C, V.mul(lotDir, need + 0.4));
+        }
         if (R() < spec.skip || !accept(b)) { s += 3; continue; }
         const gap = spec.gap[0] + R() * (spec.gap[1] - spec.gap[0]);
         s += W + (gap < 0.6 ? 0 : gap);
@@ -958,7 +1009,7 @@ function buildNear(b, level, kit, cells, group) {
 let M_ROOF = null, M_TILE = 20;
 
 // ---- system ---------------------------------------------------------------
-export async function createBuildings({ renderer, scene, city, quality, M }) {
+export async function createBuildings({ renderer, scene, city, quality, M, routes = [] }) {
   M_ROOF = M.roof;
   M_TILE = M.roof.tile;
   const kit = await loadKit(KIT, { lods: [[0.22, 0.01], [0.07, 0.05]] });
@@ -978,7 +1029,7 @@ export async function createBuildings({ renderer, scene, city, quality, M }) {
   const shadowMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
   const R = rng(20240607);
-  const buildings = plan(city, R);
+  const buildings = plan(city, R, routes);
   const tile = bakeTile(renderer, kit, cells.get('u1:winL'), avg);
   const boxMat = addTint(new THREE.MeshStandardMaterial({ map: tile.texture, roughness: 0.92, metalness: 0 }));
   boxMat.name = 'facade-box';

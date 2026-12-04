@@ -2,12 +2,16 @@
 // node tools/check_building_clearance.mjs [out.png]
 import { buildCity } from '../src/city/graph.js';
 import { plan } from '../src/world/buildings.js';
+import { buildRoutes, buildStops } from '../src/city/routes.js';
 import { rng } from '../src/app/util.js';
 import { V, distToPolyline } from '../src/core/math2d.js';
 
 const outPng = process.argv[2] || '';
 const city = buildCity();
-const buildings = plan(city, rng(20240607));
+const { routes } = buildRoutes(city);
+buildStops(city, routes);
+const routeList = routes;
+const buildings = plan(city, rng(20240607), routeList);
 // включая петли депо и разворотные кольца: они тоже проезжая часть
 const edges = city.edges.filter((e) => e.kind === 'road' || e.kind === 'loop');
 
@@ -61,6 +65,32 @@ for (const b of buildings) {
   else if (worstS < 0) onSidewalk.push({ C: b.C.map((v) => +v.toFixed(1)), W: b.W, D: b.D, gap: +worstS.toFixed(2), street: b.edge?.street?.name });
 }
 console.log('зданий:', buildings.length);
+// Главный критерий игрока: насколько близко фасады подходят к линии, по которой едет троллейбус.
+// Дома не должны стоять «на дороге» с точки зрения камеры за троллейбусом.
+import { ROUTE_CORRIDOR } from '../src/world/buildings.js';
+const routeSegs = [];
+for (const r of routeList) for (let i = 0; i < r.pts.length - 1; i++) routeSegs.push([r.pts[i], r.pts[i + 1]]);
+const segDist = (p, a, b) => {
+  const dx = b[0] - a[0], dz = b[1] - a[1];
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(a[0] + t * dx - p[0], a[1] + t * dz - p[1]);
+};
+let minRoute = Infinity, worst = null;
+const inCorridor = [];
+for (const b of buildings) {
+  for (const sx of [-1, 0, 1]) for (const sz of [-1, 0, 1]) {
+    const p = [b.C[0] + b.ex[0] * sx * b.W / 2 + b.uz[0] * sz * b.D / 2, b.C[1] + b.ex[1] * sx * b.W / 2 + b.uz[1] * sz * b.D / 2];
+    let d = Infinity;
+    for (const [a, c] of routeSegs) { const q = segDist(p, a, c); if (q < d) d = q; }
+    if (d < minRoute) { minRoute = d; worst = { x: +p[0].toFixed(0), z: +p[1].toFixed(0), zone: b.zone }; }
+    if (d < ROUTE_CORRIDOR - 0.05) { inCorridor.push({ zone: b.zone, d: +d.toFixed(1) }); break; }
+  }
+}
+console.log('минимум от фасада до линии маршрута:', +minRoute.toFixed(2), 'м (норма', ROUTE_CORRIDOR, 'м)', JSON.stringify(worst));
+if (inCorridor.length) {
+  console.log('домов в коридоре маршрута:', inCorridor.length, JSON.stringify(inCorridor.slice(0, 5)));
+  process.exitCode = 1;
+}
 console.log('минимальный зазор до асфальта:', +minAsphalt.toFixed(2), 'м');
 console.log('минимальный зазор до края тротуара:', +minSidewalk.toFixed(2), 'м');
 console.log('домов, заходящих на проезжую часть:', onAsphalt.length);

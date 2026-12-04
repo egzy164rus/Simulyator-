@@ -1,9 +1,14 @@
 // Verify apartment/commercial fronts face the street, not the interior of their lots.
 import { buildCity } from '../src/city/graph.js';
 import { plan } from '../src/world/buildings.js';
+import { buildRoutes, buildStops } from '../src/city/routes.js';
 import { rng } from '../src/app/util.js';
+const __city = buildCity();
+const { routes } = buildRoutes(__city);
+buildStops(__city, routes);
+const routeList = routes;
 
-const buildings = plan(buildCity(), rng(20240607));
+const buildings = plan(__city, rng(20240607), routeList);
 const fail = [];
 for (const b of buildings) {
   const front = [b.C[0] + b.uz[0] * b.D / 2, b.C[1] + b.uz[1] * b.D / 2];

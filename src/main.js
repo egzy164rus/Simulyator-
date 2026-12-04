@@ -126,7 +126,7 @@ async function main() {
 
   setStatus('Строим здания…');
   const t2 = performance.now();
-  const buildings = await createBuildings({ renderer, scene, city, quality, M });
+  const buildings = await createBuildings({ renderer, scene, city, quality, M, routes });
   const tBuildings = performance.now() - t2;
 
   setStatus('Сажаем деревья…');
